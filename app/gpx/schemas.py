@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import uuid
+from datetime import datetime
 from enum import StrEnum
 
 from pydantic import BaseModel, Field
@@ -69,3 +71,28 @@ class RefinedRoute(BaseModel):
     used_brouter: bool
 
     model_config = {"arbitrary_types_allowed": True}
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# API schemas (M-09 / M-10 / M-11)
+# ─────────────────────────────────────────────────────────────────────────────
+
+
+class OriginPayload(BaseModel):
+    """Origine d'une demande de génération."""
+    lat: float = Field(ge=-90, le=90)
+    lng: float = Field(ge=-180, le=180)
+
+
+class GenerateRouteRequest(BaseModel):
+    """Body de `POST /api/v1/route/generate`."""
+    origin: OriginPayload
+    preferences: Preferences
+    trip_type: TripType
+
+
+class GenerateRouteResponse(BaseModel):
+    """Réponse de `POST /api/v1/route/generate`."""
+    plan_id: uuid.UUID
+    status: str
+    estimated_ready_at: datetime

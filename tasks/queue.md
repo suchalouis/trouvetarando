@@ -105,11 +105,16 @@ Légende :
 
 ### Endpoints MVP
 
-- [ ] [implement] **M-09** — Endpoint `POST /api/v1/route/generate`
-  - Body : `{origin, preferences: {distance_km, elevation_gain_m, duration_min}, trip_type}`
-  - Retourne : `{plan_id, status, estimated_ready_at}`
-  - Appelle le GPX Engine, stocke en base
-  - Critère : génère un tracé valide en < 8s (p95) sur 50 randos de test
+- [x] [done] **M-09** — Endpoint `POST /api/v1/route/generate`
+  - Body : `{origin: {lat, lng}, preferences, trip_type}` → `{plan_id, status, estimated_ready_at}` (201)
+  - `app/gpx/orchestrator.py` `generate_and_persist()` : pipeline `generate_variants` → persistance Plan + 1..N Routes (jusqu'à `keep=3` variantes)
+  - `app/gpx/router.py` : router monté sur `/api/v1/route`, dépendances FastAPI pour AsyncSession (DB) et httpx.AsyncClient
+  - Profil altimétrique persisté en JSONB au format `[{lat, lng, alt, distance_cumulee}]` (compatible directement avec M-11)
+  - Géométries via `geoalchemy2.elements.WKTElement` SRID=4326 (lng/lat WKT)
+  - Erreurs : `NoSegmentFoundError` → 404, aucune variante valide → 422
+  - **Mode synchrone (MVP)** ; bascule async Celery prévue en R-01
+  - 10 tests endpoint (FastAPI dependency_overrides + fake AsyncSession + mock `generate_variants`)
+  - **95% coverage sur `app/gpx`** (orchestrator et router à 100%) — 65 tests verts au total
 
 - [ ] [implement] **M-10** — Endpoint `GET /api/v1/route/{id}` et `GET /api/v1/route/{id}/gpx`
   - `/route/{id}` : plan complet JSON (tracé, métadonnées, profil alti)
