@@ -73,14 +73,18 @@ def _make_candidate(relation: dict[str, Any], target_km: float) -> GRCandidate |
     )
 
 
-async def select_gr_segment(
+async def select_gr_candidates(
     origin: Point,
     preferences: Preferences,
     trip_type: TripType,
     *,
     http: httpx.AsyncClient,
-) -> GRCandidate:
-    """Renvoie le tronçon GR au meilleur score dans la bbox ±50km autour de l'origine."""
+    top_n: int = 5,
+) -> list[GRCandidate]:
+    """Renvoie les `top_n` meilleurs candidats GR triés par score (distance).
+
+    Les candidats partagent la même bbox ±50 km autour de l'origine.
+    """
     bbox = bbox_around(origin, BBOX_RADIUS_KM)
     raw = await fetch_hiking_relations(bbox, http=http)
 
@@ -99,6 +103,18 @@ async def select_gr_segment(
         )
 
     candidates.sort(key=lambda c: c.score)
+    return candidates[:top_n]
+
+
+async def select_gr_segment(
+    origin: Point,
+    preferences: Preferences,
+    trip_type: TripType,
+    *,
+    http: httpx.AsyncClient,
+) -> GRCandidate:
+    """Renvoie le tronçon GR au meilleur score (compatibilité M-04)."""
+    candidates = await select_gr_candidates(origin, preferences, trip_type, http=http, top_n=1)
     return candidates[0]
 
 

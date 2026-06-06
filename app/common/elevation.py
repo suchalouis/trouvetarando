@@ -35,16 +35,20 @@ def _chunks(seq: list[Point], size: int) -> list[list[Point]]:
 async def _fetch_ign_batch(batch: list[Point], http: httpx.AsyncClient) -> list[float]:
     lons = "|".join(f"{p.lng:.6f}" for p in batch)
     lats = "|".join(f"{p.lat:.6f}" for p in batch)
-    response = await http.get(
-        settings.ign_alti_url,
-        params={
-            "lon": lons,
-            "lat": lats,
-            "resource": "ign_rge_alti_wld",
-            "zonly": "true",
-        },
-        timeout=settings.ign_alti_timeout_s,
-    )
+    params = {
+        "lon": lons,
+        "lat": lats,
+        "resource": "ign_rge_alti_wld",
+        "zonly": "true",
+    }
+    # 1 retry doux sur rate-limit (429) — pause respecte la limite ~5 req/s côté IGN
+    for attempt in range(2):
+        response = await http.get(
+            settings.ign_alti_url, params=params, timeout=settings.ign_alti_timeout_s
+        )
+        if response.status_code != 429:
+            break
+        await asyncio.sleep(1.0)
     response.raise_for_status()
     data = response.json()
     return [float(z) for z in data["elevations"]]

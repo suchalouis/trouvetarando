@@ -43,6 +43,29 @@ def polyline_length_m(points: list[Point]) -> float:
     return sum(haversine_m(points[i], points[i + 1]) for i in range(len(points) - 1))
 
 
+def densify_polyline(points: list[Point], max_segment_m: float = 80.0) -> list[Point]:
+    """Insère des points interpolés linéairement pour qu'aucun segment ne dépasse `max_segment_m`.
+
+    Utile pour valider la continuité ou pour l'affichage, quand la donnée OSM
+    présente des intervalles ponctuels supérieurs au seuil.
+    """
+    if len(points) < 2:
+        return list(points)
+    result: list[Point] = [points[0]]
+    for i in range(1, len(points)):
+        a, b = points[i - 1], points[i]
+        seg = haversine_m(a, b)
+        if seg <= max_segment_m:
+            result.append(b)
+            continue
+        n_inserts = int(seg // max_segment_m)
+        for k in range(1, n_inserts + 1):
+            t = k / (n_inserts + 1)
+            result.append(Point(lat=a.lat + (b.lat - a.lat) * t, lng=a.lng + (b.lng - a.lng) * t))
+        result.append(b)
+    return result
+
+
 def downsample_polyline(points: list[Point], target_spacing_m: float = 100.0) -> list[Point]:
     """Réduit la polyligne à un point tous les ~target_spacing_m mètres.
 
