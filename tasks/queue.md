@@ -45,10 +45,10 @@ Légende :
   - BRouter buildé localement (`docker/brouter/Dockerfile`, v1.7.9), segments France téléchargés via `scripts/fetch-brouter-segments.sh` (~1 Go).
   - Port db remappé 5433 (évite conflit avec autre projet). Test routage Paris → 200 OK.
 
-- [ ] [implement] **M-03** — Migrations base de données (Alembic + PostGIS)
-  - Tables : `users`, `plans`, `routes`, `transport_legs`, `pois`, `gr_segments_cache`
-  - Extensions PostGIS activées, index géospatiaux sur les colonnes `geometry`
-  - Critère : `alembic upgrade head` crée toutes les tables sans erreur
+- [x] [done] **M-03** — Migrations base de données (Alembic + PostGIS)
+  - 6 tables créées (users, plans, routes, transport_legs, pois, gr_segments_cache) + 6 index GIST sur les colonnes geometry
+  - Modèles SQLAlchemy 2 par domaine (app/auth/, app/gpx/, app/transport/), GeoAlchemy2 `spatial_index=False` (gestion via Alembic)
+  - 2 migrations : `0001_enable_postgis`, `0002_initial_schema`. Roundtrip down/up vérifié.
 
 ### GPX Engine
 
