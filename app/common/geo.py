@@ -43,6 +43,27 @@ def polyline_length_m(points: list[Point]) -> float:
     return sum(haversine_m(points[i], points[i + 1]) for i in range(len(points) - 1))
 
 
+def downsample_polyline(points: list[Point], target_spacing_m: float = 100.0) -> list[Point]:
+    """Réduit la polyligne à un point tous les ~target_spacing_m mètres.
+
+    Garde toujours le premier et le dernier point.
+    """
+    if len(points) < 2:
+        return list(points)
+    result = [points[0]]
+    cumulative = 0.0
+    last_kept = 0.0
+    for i in range(1, len(points)):
+        seg = haversine_m(points[i - 1], points[i])
+        cumulative += seg
+        if cumulative - last_kept >= target_spacing_m:
+            result.append(points[i])
+            last_kept = cumulative
+    if result[-1] is not points[-1]:
+        result.append(points[-1])
+    return result
+
+
 def bbox_around(origin: Point, radius_km: float) -> BBox:
     """Bbox carrée d'environ ±radius_km autour d'un point lat/lng."""
     dlat = radius_km / 111.0  # 1° lat ≈ 111 km

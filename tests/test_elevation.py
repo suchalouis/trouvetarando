@@ -85,6 +85,7 @@ async def test_compute_profile_uses_cache() -> None:
 
     points = [Point(45.0, 6.0), Point(45.01, 6.0)]
     cached = {
+        "sample_points": [{"lat": 45.0, "lng": 6.0}, {"lat": 45.01, "lng": 6.0}],
         "elevations": [100.0, 150.0],
         "elevation_gain_m": 50,
         "elevation_loss_m": 0,

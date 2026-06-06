@@ -33,8 +33,39 @@ class GRCandidate(BaseModel):
 
 
 class ElevationProfile(BaseModel):
-    """Profil altimétrique d'un tronçon, aligné sur les points de la polyligne."""
-    elevations: list[float]  # mètres, même longueur que les points
+    """Profil altimétrique d'un tronçon.
+
+    On échantillonne la polyligne à ~100 m pour limiter la charge API ; les
+    altitudes (`elevations`) sont alignées 1-à-1 sur `sample_points`.
+    """
+    sample_points: list[Point]
+    elevations: list[float]  # mètres, même longueur que sample_points
     elevation_gain_m: int  # D+ cumulé
     elevation_loss_m: int  # D- cumulé
     source: str  # "ign" | "open-meteo"
+
+    model_config = {"arbitrary_types_allowed": True}
+
+
+class Deviations(BaseModel):
+    """Écarts normalisés (en %) entre le tracé final et les préférences."""
+    distance: float
+    elevation_gain: float
+    duration: float
+
+    @property
+    def max(self) -> float:
+        return max(self.distance, self.elevation_gain, self.duration)
+
+
+class RefinedRoute(BaseModel):
+    """Tracé final après ajustement BRouter + recomputation altimétrique."""
+    points: list[Point]
+    distance_m: int
+    duration_min: int  # Naismith
+    elevation_profile: ElevationProfile
+    deviations: Deviations
+    iterations: int  # nombre d'itérations effectives
+    used_brouter: bool
+
+    model_config = {"arbitrary_types_allowed": True}

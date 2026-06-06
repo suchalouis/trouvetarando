@@ -23,6 +23,12 @@ class Settings(BaseSettings):
     elevation_fallback_url: str = "https://api.open-meteo.com/v1/elevation"
     elevation_cache_ttl_s: int = 86400  # 24h
 
+    # M-06 — Refinement BRouter
+    brouter_profile: str = "hiking-mountain"
+    brouter_timeout_s: float = 15.0
+    refinement_max_iterations: int = 3
+    refinement_tolerance: float = 0.15  # 15% écart toléré
+
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
 

@@ -51,9 +51,15 @@ async def _fetch_ign_batch(batch: list[Point], http: httpx.AsyncClient) -> list[
 
 
 async def _fetch_ign_all(points: list[Point], http: httpx.AsyncClient) -> list[float]:
-    """Lance toutes les batches IGN en parallèle."""
+    """Lance les batches IGN avec une concurrence limitée (sinon l'API rate-limite)."""
     batches = _chunks(points, settings.ign_alti_batch_size)
-    results = await asyncio.gather(*(_fetch_ign_batch(b, http) for b in batches))
+    semaphore = asyncio.Semaphore(2)
+
+    async def _bounded(batch: list[Point]) -> list[float]:
+        async with semaphore:
+            return await _fetch_ign_batch(batch, http)
+
+    results = await asyncio.gather(*(_bounded(b) for b in batches))
     return [z for batch_result in results for z in batch_result]
 
 

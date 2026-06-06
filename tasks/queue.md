@@ -69,11 +69,16 @@ Légende :
   - 8 tests unitaires + smoke test Mont Veyrier : IGN OK 0.66s, D+ cohérent
   - Note : `IGN_API_KEY` du PRD pas nécessaire (Géoplateforme 2024 ouverte)
 
-- [ ] [implement] **M-06** — GPX Engine : Calcul d'écart et déclenchement BRouter
-  - Comparaison distance/D+/durée (formule Naismith) vs préférences
-  - Si écart > 15% sur l'un des critères → appel BRouter avec profil hiking + boost GR
-  - Boucle d'ajustement limitée à 3 itérations
-  - Critère : tracé final dans ±15% des préférences sur les 3 critères
+- [x] [done] **M-06** — GPX Engine : Calcul d'écart et déclenchement BRouter
+  - `naismith_duration_min()` : 12 min/km + 10 min par 100m de D+
+  - `_compute_deviations()` : écart normalisé sur distance / D+ / durée
+  - `refine_route()` : boucle 3 itérations max — trim polyligne puis BRouter avec waypoints
+  - Itération 1 = trim seul ; itérations 2-3 = BRouter (profil `hiking-mountain`) ; ajustement de la target à chaque itération (scale = prefs / observed)
+  - Sélection du meilleur tracé par `deviations.max` parmi les itérations
+  - Downsampling à 100m pour le profil altimétrique (évite saturer l'API IGN)
+  - 7 tests unitaires (naismith, trim, deviations, refine, out_and_back, BRouter call)
+  - Smoke test Cévennes (Florac, 18 km / 600m D+ / 300min) : max écart **9.0% en 0.6s** ✓
+  - Critère **dépend du terrain** : si aucun GR ne matche les 3 contraintes simultanément, M-07 (variantes multi-candidats) sera nécessaire. Le "boost GR" mentionné dans le PRD nécessite un profil BRouter custom (non implémenté).
 
 - [ ] [implement] **M-07** — GPX Engine : Validation GPX 1.1 et génération de variantes
   - Validation XSD contre schéma GPX 1.1 (0 erreur tolérée)
