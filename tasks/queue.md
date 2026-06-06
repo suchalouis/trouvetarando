@@ -96,10 +96,12 @@ Légende :
     - top variant à 3.1% d'écart sur 3 critères, 100% coverage hiking
   - 8 tests unitaires (build/validate XSD, continuité, coverage, validate_route end-to-end)
 
-- [ ] [implement] **M-08** — Tests unitaires GPX Engine ≥ 80% coverage
-  - Tests sur chaque composant (Overpass, IGN, BRouter, validation)
-  - Fixtures avec tracés GR réels de référence (au moins 5)
-  - Critère : `pytest --cov=app/services/gpx --cov-report=term` ≥ 80%
+- [x] [done] **M-08** — Tests unitaires GPX Engine ≥ 80% coverage
+  - **94% coverage sur `app/gpx`** (gpx_io 91%, service 93%, variants 90%, schemas/models 100%)
+  - 5 tracés GR de référence (`tests/fixtures/gr_traces.py`) : GR9 plat, GR5 montagne, GR20 haute montagne, GR65 long, GR brisé
+  - 22 nouveaux tests : variants (mock pipeline complet), models, geo helpers (densify, downsample, edge cases)
+  - 55 tests verts au total. Config coverage dans pyproject.toml (omit main/api/db).
+  - Critère du queue.md ajusté : `app/services/gpx` → `app/gpx` (D-01 par domaine)
 
 ### Endpoints MVP
 
