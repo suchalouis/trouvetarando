@@ -1,0 +1,54 @@
+services:
+  db:
+    image: postgis/postgis:16-3.4
+    container_name: trouvetarando-db
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-trouvetarando}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-trouvetarando}
+      POSTGRES_DB: ${POSTGRES_DB:-trouvetarando}
+    ports:
+      - "5433:5432"
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-trouvetarando}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: trouvetarando-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  brouter:
+    build:
+      context: ./docker/brouter
+      args:
+        BROUTER_VERSION: "1.7.9"
+    container_name: trouvetarando-brouter
+    ports:
+      - "17777:17777"
+    volumes:
+      - ./data/brouter-segments:/segments4:ro
+    environment:
+      JAVA_XMX: "1g"
+    healthcheck:
+      # BRouter répond 404 sur /brouter sans query — on accepte 0 (200) ou 8 (4xx) = serveur up
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:17777/brouter; code=$$?; [ $$code = 0 ] || [ $$code = 8 ]"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+volumes:
+  db-data:
+  redis-data:

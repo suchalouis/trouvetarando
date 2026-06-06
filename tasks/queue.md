@@ -1,0 +1,183 @@
+# File de tâches — Planificateur de Randonnée
+
+Légende :
+- `[decision]` → valider avec Louis en mode interactif AVANT de coder
+- `[implement]` → implémenter directement
+- `[done]` → terminé et commité
+
+---
+
+## 🔴 Phase 0 — Décisions techniques (à valider en priorité)
+
+- [x] [decision] **D-01** — Structure des dossiers du projet et organisation des modules Python
+  - Décision : `app/` + organisation par domaine (gpx/, transport/, auth/, core/, common/)
+
+- [x] [decision] **D-02** — ORM vs accès SQL direct
+  - Décision : SQLAlchemy 2 async + GeoAlchemy2 pour les types PostGIS
+
+- [x] [decision] **D-03** — Stratégie de migration base de données
+  - Décision : Alembic async + migration initiale dédiée pour activer les extensions PostGIS
+
+- [x] [decision] **D-04** — Gestion des secrets en local (dev)
+  - Décision : `.env` + Pydantic Settings, `.env.example` committé, `.env` dans .gitignore
+
+- [x] [decision] **D-05** — Stratégie de tests et mocking des APIs externes
+  - Décision : pytest + respx + testcontainers (à mettre en place quand les tests deviennent prioritaires)
+
+- [x] [decision] **D-06** — Stratégie CI/CD
+  - Décision : GitHub Actions — ci.yml (lint+test+build) sur push, deploy.yml sur main quand prêt
+
+- [x] [decision] **D-07** — Librairie JWT et stratégie de refresh token
+  - Décision : python-jose (RS256) + refresh tokens en DB avec rotation automatique
+
+---
+
+## 🟡 Phase MVP — Backend Core (6 semaines)
+
+### Setup & Infrastructure
+
+- [x] [done] **M-01** — Scaffolding du projet FastAPI
+  - Structure `app/` par domaine, `pyproject.toml` (deps + ruff + pytest + mypy), `main.py` avec router v1 et `/healthz`
+  - Vérifié : `uvicorn app.main:app` démarre, `/healthz` retourne 200, pytest vert
+
+- [x] [done] **M-02** — Docker Compose dev (postgres+postgis, redis, brouter)
+  - 3 services healthy (db, redis, brouter). OSRM retiré au profit de Mapbox API (V-02).
+  - BRouter buildé localement (`docker/brouter/Dockerfile`, v1.7.9), segments France téléchargés via `scripts/fetch-brouter-segments.sh` (~1 Go).
+  - Port db remappé 5433 (évite conflit avec autre projet). Test routage Paris → 200 OK.
+
+- [ ] [implement] **M-03** — Migrations base de données (Alembic + PostGIS)
+  - Tables : `users`, `plans`, `routes`, `transport_legs`, `pois`, `gr_segments_cache`
+  - Extensions PostGIS activées, index géospatiaux sur les colonnes `geometry`
+  - Critère : `alembic upgrade head` crée toutes les tables sans erreur
+
+### GPX Engine
+
+- [ ] [implement] **M-04** — GPX Engine : Sélection du tronçon GR via Overpass API
+  - Requête Overpass dans bbox `origin ± 50km`, filtrage `route=hiking`
+  - Score S = w1×|Δdist| + w2×|ΔD+| + w3×|Δdurée|, sélection du minimum
+  - Cache Redis 24h sur les résultats Overpass
+  - Critère : retourne le tronçon GR optimal en < 2s pour une zone de test
+
+- [ ] [implement] **M-05** — GPX Engine : Profil altimétrique via IGN BDAlti
+  - Appel API IGN Géoportail pour chaque point du tronçon GR
+  - Calcul D+ et D- cumulés, fallback SRTM si IGN timeout > 3s
+  - Cache Redis 24h sur les profils déjà calculés
+  - Critère : profil altimétrique cohérent avec une erreur < 50m vs référence
+
+- [ ] [implement] **M-06** — GPX Engine : Calcul d'écart et déclenchement BRouter
+  - Comparaison distance/D+/durée (formule Naismith) vs préférences
+  - Si écart > 15% sur l'un des critères → appel BRouter avec profil hiking + boost GR
+  - Boucle d'ajustement limitée à 3 itérations
+  - Critère : tracé final dans ±15% des préférences sur les 3 critères
+
+- [ ] [implement] **M-07** — GPX Engine : Validation GPX 1.1 et génération de variantes
+  - Validation XSD contre schéma GPX 1.1 (0 erreur tolérée)
+  - Vérification continuité < 100m entre points consécutifs
+  - Vérification ≥ 70% du tracé sur ways `route=hiking`
+  - Génération de 2–3 variantes classées par score d'adéquation
+  - Critère : 100% des tracés générés passent la validation
+
+- [ ] [implement] **M-08** — Tests unitaires GPX Engine ≥ 80% coverage
+  - Tests sur chaque composant (Overpass, IGN, BRouter, validation)
+  - Fixtures avec tracés GR réels de référence (au moins 5)
+  - Critère : `pytest --cov=app/services/gpx --cov-report=term` ≥ 80%
+
+### Endpoints MVP
+
+- [ ] [implement] **M-09** — Endpoint `POST /api/v1/route/generate`
+  - Body : `{origin, preferences: {distance_km, elevation_gain_m, duration_min}, trip_type}`
+  - Retourne : `{plan_id, status, estimated_ready_at}`
+  - Appelle le GPX Engine, stocke en base
+  - Critère : génère un tracé valide en < 8s (p95) sur 50 randos de test
+
+- [ ] [implement] **M-10** — Endpoint `GET /api/v1/route/{id}` et `GET /api/v1/route/{id}/gpx`
+  - `/route/{id}` : plan complet JSON (tracé, métadonnées, profil alti)
+  - `/route/{id}/gpx` : téléchargement fichier `.gpx` (Content-Type: application/gpx+xml)
+  - Critère : fichier GPX valide dans Garmin BaseCamp et Komoot
+
+- [ ] [implement] **M-11** — Endpoint `GET /api/v1/route/{id}/profile`
+  - Tableau `[{lat, lng, alt, distance_cumulee}]`
+  - Critère : cohérent avec le profil calculé en M-05
+
+---
+
+## 🟢 Phase v1.0 — Plan complet (4 semaines)
+
+- [ ] [implement] **V-01** — Transport Service : Navitia (train aller/retour)
+  - `POST /api/v1/transport/aller` : gare SNCF la plus proche du trailhead (rayon ≤ 10km), horaires du jour
+  - `POST /api/v1/transport/retour` : depuis le point d'arrivée GPX (traversée A→B)
+  - Cache par (gare, date) TTL 1h
+  - Critère : horaires corrects sur 10 scénarios A→B réels testés manuellement
+
+- [ ] [implement] **V-02** — Transport Service : OSRM (voiture)
+  - Itinéraire routier domicile → trailhead avec coordonnées GPS du parking
+  - Retour depuis point d'arrivée
+  - Critère : itinéraire cohérent avec Google Maps sur 5 cas de test
+
+- [ ] [implement] **V-03** — POI Service : Overpass buffer 500m
+  - `GET /api/v1/route/{id}/pois` : POI dans 500m du tracé
+  - Catégories : `natural=peak`, `tourism=viewpoint`, `amenity=shelter/drinking_water`, `historic=*`
+  - Max 20 POI triés par distance au tracé
+  - Critère : résultats cohérents avec une vérification manuelle sur Overpass Turbo
+
+- [ ] [implement] **V-04** — Auth JWT RS256
+  - Tokens access (15 min) + refresh (30 jours) avec rotation automatique
+  - Middleware auth sur tous les endpoints sauf `/healthz`
+  - Critère : flow complet inscription → login → refresh → logout sans fuite de token
+
+- [ ] [implement] **V-05** — Rate limiting middleware
+  - 60 req/min par IP sur endpoints publics
+  - 20 req/min sur `POST /route/generate`
+  - Critère : retourne 429 au-delà du quota, headers `X-RateLimit-*` présents
+
+- [ ] [implement] **V-06** — Export PDF fiche complète
+  - `GET /api/v1/plan/{id}/pdf` : carte statique + profil alti + transport + POI + météo + checklist
+  - Généré en < 5s, stocké S3 30 jours (URL signée)
+  - Critère : PDF lisible et imprimable sur A4
+
+- [ ] [implement] **V-07** — Object Store S3 (GPX + PDF)
+  - Upload automatique GPX et PDF après génération
+  - URLs signées avec expiration 30 jours
+  - Suppression automatique à expiration du plan
+  - Critère : fichiers accessibles via URL signée depuis un navigateur sans auth
+
+- [ ] [implement] **V-08** — Benchmark 500 randos de référence
+  - Jeu de données : 500 randos issues du réseau GR officiel FFRandonnée
+  - Taux de pass validation ≥ 90%
+  - Rapport automatique (JSON + CSV) en sortie
+  - Critère : rapport généré en CI, taux de pass affiché dans le README
+
+---
+
+## 🔵 Phase v1.1 — Robustesse & Perf (3 semaines)
+
+- [ ] [implement] **R-01** — Celery pour génération asynchrone
+  - Worker Celery pour `POST /route/generate` et génération PDF
+  - Route retourne immédiatement `{plan_id, status: "pending"}`, polling sur `GET /route/{id}`
+  - Critère : pas de timeout HTTP même pour une génération longue
+
+- [ ] [implement] **R-02** — Monitoring Prometheus + Grafana
+  - Métriques : latence p50/p95/p99 par endpoint, taux d'erreur 5xx, file Celery
+  - Dashboard Grafana pré-configuré (JSON exportable)
+  - Alertes : latence > 8s, erreur > 0.5%, queue Celery > 100
+  - Critère : dashboard visible sur `localhost:3000` après `docker compose up`
+
+- [ ] [implement] **R-03** — Sentry error tracking
+  - Intégration FastAPI + Celery
+  - Capture des erreurs avec contexte (plan_id, user_id anonymisé)
+  - Critère : une erreur simulée apparaît dans Sentry avec le bon contexte
+
+- [ ] [implement] **R-04** — Fallbacks (IGN→SRTM, Navitia→SNCF officielle)
+  - Auto-switch sur SRTM v3 si IGN timeout > 3s
+  - Log d'avertissement + métrique Prometheus du taux de fallback
+  - Critère : génération réussie même avec IGN simulé en timeout
+
+- [ ] [implement] **R-05** — Tests de charge k6
+  - Scénario : 50 req/s simultanées sur `POST /route/generate`
+  - Critère de sortie : p95 < 8s, taux d'erreur < 0.5% sous charge
+
+---
+
+## ✅ Tâches terminées
+
+_(déplacées ici au fur et à mesure)_
