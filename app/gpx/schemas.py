@@ -30,3 +30,11 @@ class GRCandidate(BaseModel):
     score: float
 
     model_config = {"arbitrary_types_allowed": True}
+
+
+class ElevationProfile(BaseModel):
+    """Profil altimétrique d'un tronçon, aligné sur les points de la polyligne."""
+    elevations: list[float]  # mètres, même longueur que les points
+    elevation_gain_m: int  # D+ cumulé
+    elevation_loss_m: int  # D- cumulé
+    source: str  # "ign" | "open-meteo"

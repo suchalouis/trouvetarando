@@ -61,11 +61,13 @@ Légende :
   - Smoke test Annecy 15 km : MISS 17s (limite Overpass), HIT 1.4s ✓
   - Note critère < 2s : satisfait uniquement en cache HIT ; MISS dépend du serveur Overpass externe
 
-- [ ] [implement] **M-05** — GPX Engine : Profil altimétrique via IGN BDAlti
-  - Appel API IGN Géoportail pour chaque point du tronçon GR
-  - Calcul D+ et D- cumulés, fallback SRTM si IGN timeout > 3s
-  - Cache Redis 24h sur les profils déjà calculés
-  - Critère : profil altimétrique cohérent avec une erreur < 50m vs référence
+- [x] [done] **M-05** — GPX Engine : Profil altimétrique via IGN BDAlti
+  - `app/common/elevation.py` : IGN BDAlti (gratuit/sans clé depuis Géoplateforme 2024), batches parallèles de 50 points
+  - Fallback Open-Meteo (Copernicus DEM ~90m) si IGN timeout > 3s ou 4xx/5xx
+  - `compute_d_plus_minus()` avec seuil anti-bruit 1m
+  - `compute_elevation_profile()` dans `app/gpx/service.py` avec cache Redis 24h
+  - 8 tests unitaires + smoke test Mont Veyrier : IGN OK 0.66s, D+ cohérent
+  - Note : `IGN_API_KEY` du PRD pas nécessaire (Géoplateforme 2024 ouverte)
 
 - [ ] [implement] **M-06** — GPX Engine : Calcul d'écart et déclenchement BRouter
   - Comparaison distance/D+/durée (formule Naismith) vs préférences

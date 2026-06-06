@@ -1,14 +1,18 @@
-"""Sélection du tronçon GR optimal via Overpass."""
+"""Sélection du tronçon GR optimal via Overpass + profil altimétrique IGN."""
 
 from __future__ import annotations
 
+import hashlib
 from typing import Any
 
 import httpx
 
+from app.common.cache import get_json, set_json
+from app.common.elevation import compute_d_plus_minus, fetch_elevations
 from app.common.geo import Point, bbox_around, polyline_length_m
 from app.common.overpass import fetch_hiking_relations
-from app.gpx.schemas import GRCandidate, Preferences, TripType
+from app.core.config import settings
+from app.gpx.schemas import ElevationProfile, GRCandidate, Preferences, TripType
 
 BBOX_RADIUS_KM = 50.0
 
@@ -85,3 +89,32 @@ async def select_gr_segment(
 
     candidates.sort(key=lambda c: c.score)
     return candidates[0]
+
+
+def _profile_cache_key(points: list[Point]) -> str:
+    payload = "|".join(f"{p.lat:.5f},{p.lng:.5f}" for p in points)
+    return f"elevation:{hashlib.sha256(payload.encode()).hexdigest()[:24]}"
+
+
+async def compute_elevation_profile(
+    points: list[Point], *, http: httpx.AsyncClient
+) -> ElevationProfile:
+    """Calcule le profil altimétrique d'une polyligne (IGN, fallback Open-Meteo).
+
+    Cache Redis 24h sur le hash des points (à 5 décimales ≈ 1m).
+    """
+    cache_key = _profile_cache_key(points)
+    cached = await get_json(cache_key)
+    if cached is not None:
+        return ElevationProfile(**cached)
+
+    result = await fetch_elevations(points, http=http)
+    d_plus, d_minus = compute_d_plus_minus(result.elevations)
+    profile = ElevationProfile(
+        elevations=result.elevations,
+        elevation_gain_m=d_plus,
+        elevation_loss_m=d_minus,
+        source=result.source,
+    )
+    await set_json(cache_key, profile.model_dump(), ttl_s=settings.elevation_cache_ttl_s)
+    return profile
