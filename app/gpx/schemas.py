@@ -96,3 +96,37 @@ class GenerateRouteResponse(BaseModel):
     plan_id: uuid.UUID
     status: str
     estimated_ready_at: datetime
+
+
+class ElevationSample(BaseModel):
+    """Un point du profil altimétrique persisté."""
+    lat: float
+    lng: float
+    alt: float
+    distance_cumulee: float
+
+
+class RouteDetail(BaseModel):
+    """Une variante de tracé pour `GET /api/v1/route/{id}`."""
+    id: uuid.UUID
+    points: list[OriginPayload]  # liste de {lat, lng}
+    distance_m: int
+    elevation_gain_m: int
+    elevation_loss_m: int
+    duration_min: int
+    validation_score: float
+    is_preferred: bool
+    elevation_profile: list[ElevationSample]
+
+
+class PlanDetail(BaseModel):
+    """Plan complet renvoyé par `GET /api/v1/route/{id}`."""
+    plan_id: uuid.UUID
+    status: str
+    trip_type: TripType
+    preferences: Preferences
+    origin: OriginPayload
+    created_at: datetime
+    ready_at: datetime | None
+    expires_at: datetime
+    routes: list[RouteDetail]

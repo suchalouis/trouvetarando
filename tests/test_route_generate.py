@@ -61,7 +61,11 @@ def _make_variant(distance_m: int = 5000, gain: int = 200, score_dev: float = 0.
 
 
 class _FakeSession:
-    """Substitut minimal d'AsyncSession qui mémorise les objets ajoutés."""
+    """Substitut minimal d'AsyncSession qui mémorise les objets ajoutés.
+
+    Supporte également `get(model, id)` et `execute(select())` pour les tests
+    de lecture (M-10) en s'appuyant sur les objets ajoutés.
+    """
 
     def __init__(self) -> None:
         self.added: list[object] = []
@@ -72,6 +76,33 @@ class _FakeSession:
 
     async def commit(self) -> None:
         self.committed = True
+
+    async def get(self, model, key):
+        for obj in self.added:
+            if isinstance(obj, model) and getattr(obj, "id", None) == key:
+                return obj
+        return None
+
+    async def execute(self, stmt):
+        # On suppose un select(Route).where(plan_id==X) pour M-10.
+        from app.gpx.models import Route
+        results = [obj for obj in self.added if isinstance(obj, Route)]
+
+        class _Scalars:
+            def __init__(self, items):
+                self._items = items
+
+            def all(self):
+                return self._items
+
+        class _Result:
+            def __init__(self, items):
+                self._items = items
+
+            def scalars(self):
+                return _Scalars(self._items)
+
+        return _Result(results)
 
 
 @pytest.fixture

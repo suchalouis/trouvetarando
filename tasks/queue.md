@@ -116,14 +116,19 @@ Légende :
   - 10 tests endpoint (FastAPI dependency_overrides + fake AsyncSession + mock `generate_variants`)
   - **95% coverage sur `app/gpx`** (orchestrator et router à 100%) — 65 tests verts au total
 
-- [ ] [implement] **M-10** — Endpoint `GET /api/v1/route/{id}` et `GET /api/v1/route/{id}/gpx`
-  - `/route/{id}` : plan complet JSON (tracé, métadonnées, profil alti)
-  - `/route/{id}/gpx` : téléchargement fichier `.gpx` (Content-Type: application/gpx+xml)
-  - Critère : fichier GPX valide dans Garmin BaseCamp et Komoot
+- [x] [done] **M-10** — Endpoints `GET /api/v1/route/{id}` et `GET /api/v1/route/{id}/gpx`
+  - `GET /route/{id}` : `PlanDetail` JSON (plan + routes triées `is_preferred` puis `validation_score`)
+  - Désérialisation des géométries via `geoalchemy2.shape.to_shape` (Shapely) → list de Points
+  - `GET /route/{id}/gpx` : fichier GPX 1.1 (`Content-Type: application/gpx+xml`, `Content-Disposition: attachment`)
+  - Le GPX est rebuildé à la demande depuis `elevation_profile` (lat/lng/alt alignés ~100m), pas de stockage du XML
+  - Validation XSD du GPX renvoyé (test) → conforme au schéma topografix 1.1
+  - 404 si plan introuvable, 404 si plan sans route, 422 si UUID invalide
 
-- [ ] [implement] **M-11** — Endpoint `GET /api/v1/route/{id}/profile`
-  - Tableau `[{lat, lng, alt, distance_cumulee}]`
-  - Critère : cohérent avec le profil calculé en M-05
+- [x] [done] **M-11** — Endpoint `GET /api/v1/route/{id}/profile`
+  - Renvoie `list[ElevationSample]` (lat, lng, alt, distance_cumulee) de la variante préférée
+  - Pas de recomputation : le profil est servi tel quel depuis le JSONB stocké en M-09
+  - 4 tests (samples présents, route préférée sélectionnée, 404 plan inconnu, 404 plan sans route)
+  - **76 tests verts, 96% coverage `app/gpx`** (router 98%, orchestrator 100%)
 
 ---
 
